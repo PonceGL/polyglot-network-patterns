@@ -25,6 +25,13 @@ struct UserName: Codable {
     // 'title' es ignorado.
 }
 
+enum NetworkError: Error {
+    case invalidURL
+    case badServerResponse
+    case parsingFailed
+    // Puedes añadir más (ej. 'requestTimedOut')
+}
+
 // --- 2. La Función Asíncrona ---
 
 let API_URL = "https://randomuser.me/api/"
@@ -35,8 +42,7 @@ func fetchRandomUser() async throws -> User {
 
     // 1. Crear el objeto URL. Swift requiere un 'guard' por si la URL es inválida.
     guard let url = URL(string: API_URL) else {
-        // En una app real, manejaríamos este error de forma más elegante
-        fatalError("URL inválida")
+        throw NetworkError.invalidURL
     }
 
     // 2. Usamos URLSession con 'await' para obtener (data, response).
@@ -49,18 +55,18 @@ func fetchRandomUser() async throws -> User {
     guard let httpResponse = response as? HTTPURLResponse,
         (200...299).contains(httpResponse.statusCode)
     else {
-        throw URLError(.badServerResponse)  // Lanza un error específico
+        throw NetworkError.badServerResponse
     }
 
     // 4. Decodificamos el JSON
     // Creamos un decodificador y le pedimos que transforme 'data' en nuestra 'ApiResponse'
     let decoder = JSONDecoder()
-    let apiResponse = try decoder.decode(ApiResponse.self, from: data)
-
-    // 5. Retornamos solo el primer usuario
-    // Usamos 'first' que devuelve un opcional, así que proveemos un 'fallback' por si 'results' viniera vacío.
-    guard let user = apiResponse.results.first else {
-        throw URLError(.cannotParseResponse)  // Otro error apropiado
+    guard let apiResponse = try? decoder.decode(ApiResponse.self, from: data),
+        let user = apiResponse.results.first
+    else {
+        // Nota: Usé 'try?' para que la decodificación falle silenciosamente
+        // si el JSON no coincide, y así poder lanzar nuestro error personalizado.
+        throw NetworkError.parsingFailed
     }
 
     return user
